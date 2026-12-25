@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>kordoc vs ocr-speed 문서 100건 동시 5-Thread 벤치마크 리포트</title>
+<style>
+  /* Hugh Color Palette #6 정보성 컨텐츠 블루 */
+  :root {
+    --accent: #2563EB;
+    --bg-deep: #131628;
+    --bg: #F9FAFC;
+    --text-muted: #697289;
+    --surface: #FFFFFF;
+    --border: #E2E6EF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: var(--bg);
+    color: var(--bg-deep);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 20px 64px;
+  }
+  header {
+    background: var(--bg-deep);
+    color: var(--bg);
+    padding: 28px 28px 24px;
+    border-radius: 12px;
+    margin-bottom: 24px;
+  }
+  header h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  header p {
+    margin: 0;
+    color: #CBD5E1;
+    font-size: 14px;
+  }
+  .meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-top: 14px;
+    font-size: 12px;
+    color: #E2E8F0;
+  }
+  .meta-strip code {
+    background: rgba(255, 255, 255, 0.12);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #FFFFFF;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--bg-deep);
+    line-height: 1.2;
+  }
+  .kpi-val .accent {
+    color: var(--accent);
+  }
+  .kpi-sub {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 22px 24px;
+    margin-bottom: 20px;
+  }
+  section h2 {
+    margin: 0 0 6px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--bg-deep);
+  }
+  .sec-desc {
+    margin: 0 0 16px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    width: 100%;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: middle;
+  }
+  th {
+    background: var(--bg);
+    color: var(--bg-deep);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  td.num, th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .path-cell {
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-eq {
+    background: #EFF6FF;
+    color: var(--accent);
+    border: 1px solid #BFDBFE;
+  }
+  .badge-diff {
+    background: var(--bg-deep);
+    color: #FFFFFF;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .filter-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--bg-deep);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .filter-btn.active {
+    background: var(--accent);
+    color: #FFFFFF;
+    border-color: var(--accent);
+  }
+  .search-box {
+    margin-left: auto;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    min-width: 200px;
+  }
+  .svg-box {
+    width: 100%;
+    overflow: hidden;
+  }
+  .svg-box svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  @media (max-width: 900px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .two-col { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .container { padding: 14px 12px 40px; }
+    header { padding: 18px 16px; }
+    header h1 { font-size: 19px; }
+    section { padding: 16px 14px; }
+    .kpi-grid { grid-template-columns: 1fr; }
+    .search-box { margin-left: 0; width: 100%; }
+  }
+  @media print {
+    body { background: #FFFFFF; }
+    section, .kpi-card { break-inside: avoid; }
+    .controls { display: none; }
+  }
+
+  /* 한눈에 보기 */
+  .glance h2 { font-size: 22px; letter-spacing: -0.01em; }
+  .g-key { display: flex; gap: 18px; font-size: 13px; color: var(--bg-deep); margin: 0 0 16px; }
+  .g-key i { display: inline-block; width: 14px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .glance i.k { background: repeating-linear-gradient(45deg, #131628 0 4px, #697289 4px 5.5px); }
+  .glance i.o { background: var(--accent); }
+  .glance i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .g-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .g-card { padding: 16px 20px 18px; border-left: 1px solid var(--border); }
+  .g-card:first-child { border-left: 0; padding-left: 0; }
+  .g-card:last-child { padding-right: 0; }
+  .g-name { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+  .g-big { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; margin: 2px 0 12px; }
+  .g-big.more { color: #B45309; }
+  .g-bar + .g-bar { margin-top: 10px; }
+  .g-row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .g-row b, .g-line b { font-variant-numeric: tabular-nums; }
+  .g-track i { display: block; height: 14px; border-radius: 0 4px 4px 0; }
+  .g-dots { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; max-width: 260px; }
+  .g-dots i { aspect-ratio: 1; border-radius: 2px; background: var(--accent); }
+  .g-dots i.no { background: var(--border); }
+  .g-note { font-size: 13px; color: var(--text-muted); margin: 10px 0 0; }
+  .g-sub { font-size: 15px; font-weight: 700; margin: 22px 0 12px; }
+  .g-kind { display: grid; grid-template-columns: 150px minmax(0, 1fr) 92px; gap: 14px; align-items: center; padding: 8px 0; }
+  .g-label { font-size: 14px; font-weight: 600; }
+  .g-label span { font-weight: 400; color: var(--text-muted); margin-left: 6px; font-size: 13px; }
+  .g-line { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .g-line + .g-line { margin-top: 2px; }
+  .g-line i { display: block; height: 14px; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .g-times { font-size: 15px; font-weight: 700; text-align: right; }
+  @media (max-width: 900px) {
+    .g-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g-card:nth-child(odd) { border-left: 0; padding-left: 0; }
+    .g-card:nth-child(even) { padding-right: 0; }
+    .g-card:nth-child(n+3) { border-top: 1px solid var(--border); }
+  }
+  @media (max-width: 600px) {
+    .g-cards { grid-template-columns: 1fr; }
+    .g-card { border-left: 0; padding: 14px 0; }
+    .g-card + .g-card { border-top: 1px solid var(--border); }
+    .g-kind { grid-template-columns: minmax(0, 1fr) auto; }
+    .g-kind > div:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  }
+  /* 끝 */
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>kordoc vs ocr-speed 문서 100건 동시 5-Thread 파싱 벤치마크 리포트</h1>
+    <p>실제 업무 문서 100건(고정 시드 20261225 셔플 · 총 85.11 MiB)을 두 엔진이 각 5개 스레드로 동시 파싱한 실측 결과</p>
+    <div class="meta-strip">
+      <span>장비: <code>Apple M5 Max (18코어)</code></span>
+      <span>런타임: <code>Node v26.15.1</code></span>
+      <span>버전: <code>kordoc v4.26.14</code> / <code>ocr-speed</code></span>
+      <span>스레드 제어: <code>THREADS=5 · UV_THREADPOOL_SIZE=5 · KORDOC_ORT_THREADS=1</code></span>
+      <span>매니페스트 SHA-256: <code>14a6528c27fef5a7</code></span>
+    </div>
+  </header>
+
+  <!-- 한눈에 보기 -->
+  <section class="glance">
+    <h2>같은 결과를 2.7배 빨리 냅니다</h2>
+    <p class="sec-desc" style="margin-bottom:10px;">문서 100건을 스레드 5개로 읽은 결과입니다. 막대가 짧을수록 좋습니다.</p>
+    <div class="g-key"><span><i class="k"></i>kordoc v4.26.14</span><span><i class="o"></i>ocr-speed</span></div>
+    <div class="g-cards">
+      <div class="g-card"><div class="g-name">전체 시간</div><div class="g-big">2.7배 빠름</div><div class="g-bar" title="kordoc 23.5초"><div class="g-row"><span>kordoc</span><b>23.5초</b></div><div class="g-track"><i class="k" style="width:100.0%"></i></div></div><div class="g-bar" title="ocr-speed 8.6초"><div class="g-row"><span>ocr-speed</span><b>8.6초</b></div><div class="g-track"><i class="o" style="width:36.7%"></i></div></div></div>
+      <div class="g-card"><div class="g-name">CPU 시간</div><div class="g-big">45% 적음</div><div class="g-bar" title="kordoc 100.1초"><div class="g-row"><span>kordoc</span><b>100.1초</b></div><div class="g-track"><i class="k" style="width:100.0%"></i></div></div><div class="g-bar" title="ocr-speed 55.2초"><div class="g-row"><span>ocr-speed</span><b>55.2초</b></div><div class="g-track"><i class="o" style="width:55.2%"></i></div></div></div>
+      <div class="g-card"><div class="g-name">최대 메모리</div><div class="g-big more">▲ 40% 더 씀</div><div class="g-bar" title="kordoc 5,276 MiB"><div class="g-row"><span>kordoc</span><b>5,276 MiB</b></div><div class="g-track"><i class="k" style="width:71.2%"></i></div></div><div class="g-bar" title="ocr-speed 7,406 MiB"><div class="g-row"><span>ocr-speed</span><b>7,406 MiB</b></div><div class="g-track"><i class="o" style="width:100.0%"></i></div></div></div>
+      <div class="g-card"><div class="g-name">출력이 같은 문서</div><div class="g-big">100건 중 100건</div><div class="g-dots" role="img" aria-label="문서 100건 가운데 100건의 출력이 같음"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="g-note">한 칸이 문서 1건입니다</p></div>
+    </div>
+    <div class="g-sub">빨라진 것은 스캔 문서와 이미지입니다 <span style="font-weight:400;color:var(--text-muted);font-size:13px;">· 문서 1건을 읽는 평균 시간</span></div>
+    <div class="g-kind"><div class="g-label">스캔 PDF<span>6건</span></div><div><div class="g-line" title="스캔 PDF · kordoc 평균 10.5초"><i class="k" style="width:84.00%"></i><b>10.5초</b></div><div class="g-line" title="스캔 PDF · ocr-speed 평균 4.4초"><i class="o" style="width:35.20%"></i><b>4.4초</b></div></div><div class="g-times">2.4배 빠름</div></div>
+    <div class="g-kind"><div class="g-label">이미지<span>4건</span></div><div><div class="g-line" title="이미지 · kordoc 평균 1.7초"><i class="k" style="width:13.33%"></i><b>1.7초</b></div><div class="g-line" title="이미지 · ocr-speed 평균 0.8초"><i class="o" style="width:6.45%"></i><b>0.8초</b></div></div><div class="g-times">2.1배 빠름</div></div>
+    <div class="g-kind"><div class="g-label">그 밖의 문서<span>90건</span></div><div><div class="g-line" title="그 밖의 문서 · kordoc 평균 0.06초"><i class="k" style="width:0.47%"></i><b>0.06초</b></div><div class="g-line" title="그 밖의 문서 · ocr-speed 평균 0.05초"><i class="o" style="width:0.43%"></i><b>0.05초</b></div></div><div class="g-times">거의 같음</div></div>
+    <p class="g-note">최대 메모리는 GPU 프로세스까지 합친 값입니다. 아래 Peak Footprint에는 GPU 프로세스가 빠져 있어 더 작게 나옵니다.</p>
+  </section>
+  <!-- /한눈에 보기 -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">전체 소요 시간 (Wall-Clock)</div>
+      <div class="kpi-val">23.48s vs <span class="accent">8.60s</span></div>
+      <div class="kpi-sub">ocr-speed 기준 2.73배 빠름 (동시 겹침률 99.8%)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">파싱 성공률 · 엔진 간 바이트 일치</div>
+      <div class="kpi-val">100/100 · <span class="accent">100/100</span></div>
+      <div class="kpi-sub">바이트 완전일치 100/100 · 평균 유사도 100.00%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">독립 GT 텍스트 재현율 (평균)</div>
+      <div class="kpi-val">97.75% vs <span class="accent">97.75%</span></div>
+      <div class="kpi-sub">핵심 문구 보존 100.00% / 100.00%</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">커널 Peak Footprint (메모리)</div>
+      <div class="kpi-val">5,127.8 vs <span class="accent">5,936.4 MiB</span></div>
+      <div class="kpi-sub">CPU 합계 100.05s vs 55.22s</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>1. 핵심 성능 · CPU · 메모리 · 정확도 종합 비교</h2>
+    <p class="sec-desc">동일 100건 매니페스트, 동일 5개 워커 스레드, 동일 환경변수 조건에서 동시 실행한 커널(`/usr/bin/time -l`), 100ms 샘플러, 독립 GT 측정값</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>평가 항목</th>
+            <th class="num">kordoc v4.26.14</th>
+            <th class="num">ocr-speed</th>
+            <th class="num">차이 (ocr-speed - kordoc)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>파싱 성공 건수</td><td class="num">100 / 100</td><td class="num">100 / 100</td><td class="num">+0건</td></tr>
+          <tr><td>전체 Wall-Clock 소요 시간</td><td class="num">23.475 s</td><td class="num">8.604 s</td><td class="num">-14.871 s (2.73x)</td></tr>
+          <tr><td>문서당 지연 시간 (평균 / p50 / p95)</td><td class="num">747.1 / 28.6 / 3,021.5 ms</td><td class="num">343.9 / 25.5 / 1,153.3 ms</td><td class="num">-403.1 ms (평균)</td></tr>
+          <tr><td>처리량 (docs/sec · MiB/sec)</td><td class="num">4.26 / 3.62</td><td class="num">11.62 / 9.89</td><td class="num">+7.36 docs/s</td></tr>
+          <tr><td>커널 CPU 시간 (User / Sys / 합계)</td><td class="num">98.76 / 1.29 / 100.05 s</td><td class="num">49.27 / 5.95 / 55.22 s</td><td class="num">-44.83 s</td></tr>
+          <tr><td>실효 CPU 코어 사용량 (CPU시간 / Real)</td><td class="num">3.99 코어</td><td class="num">6.25 코어</td><td class="num">+2.26 코어</td></tr>
+          <tr><td>실시간 프로세스 트리 CPU% (평균 / 최대)</td><td class="num">414.0% / 843.4%</td><td class="num">596.8% / 862.9%</td><td class="num">+182.8%p (평균)</td></tr>
+          <tr><td>하드웨어 명령어 수 (Instructions Retired)</td><td class="num">1,757,368,111,633</td><td class="num">708,850,988,931</td><td class="num">-1,048,517,122,702</td></tr>
+          <tr><td>커널 최대 RSS / Peak Footprint</td><td class="num">5,274.5 / 5,127.8 MiB</td><td class="num">6,109.9 / 5,936.4 MiB</td><td class="num">+808.6 MiB</td></tr>
+          <tr><td>실시간 트리 RSS (평균 / p95 / 최대)</td><td class="num">3,496.0 / 5,269.6 / 5,275.5 MiB</td><td class="num">4,616.6 / 7,383.9 / 7,405.9 MiB</td><td class="num">+1,120.6 MiB (평균)</td></tr>
+          <tr><td>독립 GT 텍스트 토큰 재현율 / F1</td><td class="num">97.75% / 89.80%</td><td class="num">97.75% / 89.80%</td><td class="num">+0.00%p</td></tr>
+          <tr><td>표 셀 값 복원율 (HWPX·DOCX·XLSX·XLS)</td><td class="num">92.73%</td><td class="num">92.73%</td><td class="num">+0.00%p</td></tr>
+          <tr><td>쪽·슬라이드·시트 수 정확 일치율</td><td class="num">48/48 (100.00%)</td><td class="num">48/48 (100.00%)</td><td class="num">+0건</td></tr>
+          <tr><td>핵심 문구 보존율</td><td class="num">1436/1436 (100.00%)</td><td class="num">1436/1436 (100.00%)</td><td class="num">+0개</td></tr>
+          <tr><td>표 구조 무결성 통과율</td><td class="num">153/153 (100.00%)</td><td class="num">153/153 (100.00%)</td><td class="num">+0표</td></tr>
+          <tr><td>스캔·이미지 OCR 유효 추출률</td><td class="num">4/4 (100.00%)</td><td class="num">4/4 (100.00%)</td><td class="num">+0건</td></tr>
+          <tr><td>텍스트 깨짐률 (FFFD+CID+PUA / 1만 자)</td><td class="num">0.000건 (0건)</td><td class="num">0.000건 (0건)</td><td class="num">+0건</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. OCR이 빨라진 이유와 실행 환경</h2>
+    <p class="sec-desc">빨라진 곳은 스캔 PDF와 이미지를 읽는 OCR입니다. 글자가 들어 있는 문서의 속도는 두 엔진이 거의 같습니다.</p>
+    <div class="table-wrap" style="margin-bottom:22px;">
+      <table>
+        <thead>
+          <tr><th>바뀐 점</th><th>kordoc</th><th>ocr-speed</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>일을 나눠 함께 처리</strong></td><td>이미지 처리와 글자 인식을 한 스레드에서 차례로 한다</td><td>글자 인식을 별도 워커에 맡기고 그동안 다음 이미지를 준비한다</td></tr>
+          <tr><td><strong>CPU 낭비 줄이기</strong></td><td>기본 설정에서 글 한 줄을 여러 스레드가 쪼개서 계산한다</td><td>워커 하나가 한 줄을 맡아 끝낸다. 쪼개느라 더 들던 CPU가 줄었다</td></tr>
+          <tr><td><strong>이미지 처리 줄이기</strong></td><td>쪽마다 글자 덩어리와 표 선을 찾는 계산이 무겁다</td><td>같은 결과를 내는 가벼운 계산으로 바꿨다</td></tr>
+          <tr><td><strong>맥 GPU 사용</strong></td><td>쓰지 않는다</td><td>글자가 많으면 여러 줄을 묶어 GPU로 읽는다 (Apple Silicon 맥)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sec-desc" style="margin-bottom:8px;">스캔 35쪽을 스레드 5개로 읽은 시간 (Apple M1 Max, <code>KORDOC_ORT_THREADS=1</code>, 세 경우 모두 읽은 글이 같음)</p>
+    <div class="svg-box" style="margin-bottom:8px;"><svg viewBox="-40 0 1000 176" width="100%" role="img" aria-label="스캔 35쪽을 읽는 데 걸린 시간 비교"><defs><pattern id="whyHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#131628"/><line x1="0" y1="0" x2="0" y2="6" stroke="#697289" stroke-width="2"/></pattern></defs><rect x="0" y="0" width="960" height="176" fill="#FFFFFF" rx="8"/>
+<text x="165" y="37" text-anchor="end" font-size="13" font-weight="600" fill="#131628">kordoc</text><rect x="180" y="16" width="560.0" height="32" rx="4" fill="url(#whyHatch)"/><text x="752.0" y="37" font-size="13" font-weight="700" fill="#131628">58초 <tspan font-weight="400" fill="#697289">· CPU 시간 232초</tspan></text>
+<text x="165" y="89" text-anchor="end" font-size="13" font-weight="600" fill="#131628">ocr-speed · GPU 끔</text><rect x="180" y="68" width="405.5" height="32" rx="4" fill="#2563EB"/><text x="597.5" y="89" font-size="13" font-weight="700" fill="#2563EB">42초 <tspan font-weight="400" fill="#697289">· CPU 시간 155초</tspan></text>
+<text x="165" y="141" text-anchor="end" font-size="13" font-weight="600" fill="#131628">ocr-speed · GPU 켬</text><rect x="180" y="120" width="212.4" height="32" rx="4" fill="#2563EB"/><text x="404.4" y="141" font-size="13" font-weight="700" fill="#2563EB">22초 <tspan font-weight="400" fill="#697289">· CPU 시간 94초</tspan></text></svg></div>
+    <p class="sec-desc" style="margin-bottom:22px;">인식 품질은 이렇게 지킵니다. GPU 값이 CPU와 다르게 읽힐 수 있는 줄은 CPU로 다시 읽고, 읽는 동안에도 일부 줄을 CPU 결과와 대조해 어긋나면 GPU를 끕니다. 대신 메모리를 더 씁니다. 이번 100건에서 최대 5,276MiB가 7,406MiB로 늘었습니다.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>실행 환경</th><th>GPU</th><th class="num">스캔 10쪽 1건 (kordoc → ocr-speed)</th><th>확인한 내용</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Apple Silicon 맥</strong></td><td>자동으로 사용</td><td class="num">32.5초 → 14.6초 (2.2배)</td><td>CPU 시간도 70.6초에서 28.1초로 줄었다</td></tr>
+          <tr><td><strong>리눅스 arm64</strong></td><td>쓰지 않음 (CPU)</td><td class="num">36.6초 → 13.9초 (2.6배)</td><td>읽은 글과 글자 위치가 kordoc과 같다. CPU 시간 83.2초 → 53.4초</td></tr>
+          <tr><td><strong>리눅스 x64</strong></td><td>쓰지 않음 (CPU)</td><td class="num">속도 미측정</td><td>이미지 1장을 읽어 kordoc과 같은 결과를 확인했다</td></tr>
+          <tr><td><strong>윈도우 · 인텔 맥</strong></td><td>쓰지 않음 (CPU)</td><td class="num">미측정</td><td>리눅스와 같은 CPU 방식으로 읽게 되어 있으나 실제로 돌려 보지 않았다</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sec-desc" style="margin:14px 0 0;">GPU를 쓰는 가속은 Apple Silicon 맥에서만 켜집니다. 다른 환경에서도 앞의 세 가지 개선은 그대로 적용됩니다. GPU의 이점은 여러 문서를 함께 읽을 때 크고, 문서 1건만 읽을 때는 맥에서 GPU를 꺼도 13.3초로 비슷합니다. 리눅스 arm64 값은 M1 Max 안의 8코어 가상 머신에서 쟀습니다.</p>
+  </section>
+
+  <section>
+    <h2>3. 5-Thread 동시 실행 타임라인 및 워커 부하 분산 증명</h2>
+    <p class="sec-desc">배리어 동기화 출발 시차 18 ms · 동시 겹침 시간 8.59 s (99.8%) · 두 엔진 모두 Thread 0~4 전 스레드 가동</p>
+    <div class="svg-box"><svg viewBox="-40 0 1000 350" width="100%" role="img" aria-label="kordoc 및 ocr-speed 5-Thread 동시 실행 타임라인">
+<defs>
+  <pattern id="kHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#131628"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#697289" stroke-width="2"/>
+  </pattern>
+</defs>
+<rect x="0" y="0" width="960" height="350" fill="#FFFFFF" rx="8"/>
+<line x1="135.0" y1="34" x2="135.0" y2="308" stroke="#E2E6EF" stroke-width="1"/>
+<text x="135.0" y="326" text-anchor="middle" font-size="11" fill="#697289">0.0s</text>
+<line x1="294.0" y1="34" x2="294.0" y2="308" stroke="#E2E6EF" stroke-width="1"/>
+<text x="294.0" y="326" text-anchor="middle" font-size="11" fill="#697289">4.7s</text>
+<line x1="453.0" y1="34" x2="453.0" y2="308" stroke="#E2E6EF" stroke-width="1"/>
+<text x="453.0" y="326" text-anchor="middle" font-size="11" fill="#697289">9.4s</text>
+<line x1="612.0" y1="34" x2="612.0" y2="308" stroke="#E2E6EF" stroke-width="1"/>
+<text x="612.0" y="326" text-anchor="middle" font-size="11" fill="#697289">14.1s</text>
+<line x1="771.0" y1="34" x2="771.0" y2="308" stroke="#E2E6EF" stroke-width="1"/>
+<text x="771.0" y="326" text-anchor="middle" font-size="11" fill="#697289">18.8s</text>
+<line x1="930.0" y1="34" x2="930.0" y2="308" stroke="#E2E6EF" stroke-width="1"/>
+<text x="930.0" y="326" text-anchor="middle" font-size="11" fill="#697289">23.5s</text>
+<rect x="135" y="12" width="14" height="12" fill="url(#kHatch)" rx="2"/>
+<text x="155" y="22" font-size="12" font-weight="600" fill="#131628">kordoc v4.26.14 (5 Threads)</text>
+<rect x="345" y="12" width="14" height="12" fill="#2563EB" rx="2"/>
+<text x="365" y="22" font-size="12" font-weight="600" fill="#2563EB">ocr-speed (5 Threads)</text>
+<text x="125" y="57" text-anchor="end" font-size="11" font-weight="600" fill="#131628">kordoc T0 (27건)</text>
+<rect x="135" y="42" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.61" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_004 (.hwp) 11.82ms</title></rect>
+<rect x="136.03" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_006 (.docx) 29.84ms</title></rect>
+<rect x="137.06" y="44" width="6.09" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_008 (.pdf) 180.08ms</title></rect>
+<rect x="143.16" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_012 (.pdf) 28.64ms</title></rect>
+<rect x="144.15" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_013 (.docx) 16.86ms</title></rect>
+<rect x="144.74" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_014 (.hwpx) 11.35ms</title></rect>
+<rect x="145.13" y="44" width="6.53" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_015 (.hwp) 193.09ms</title></rect>
+<rect x="151.68" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_016 (.pdf) 21.86ms</title></rect>
+<rect x="152.43" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_017 (.pdf) 18.92ms</title></rect>
+<rect x="153.09" y="44" width="14.25" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_018 (.hwpx) 421.16ms</title></rect>
+<rect x="167.36" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_019 (.pdf) 18.38ms</title></rect>
+<rect x="167.99" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_020 (.pdf) 14.25ms</title></rect>
+<rect x="168.48" y="44" width="16.02" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_021 (.hwp) 473.51ms</title></rect>
+<rect x="184.52" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_026 (.pdf) 23.9ms</title></rect>
+<rect x="185.34" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_027 (.xlsx) 9.55ms</title></rect>
+<rect x="185.68" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_029 (.hwpx) 5.61ms</title></rect>
+<rect x="185.88" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_031 (.docx) 25.16ms</title></rect>
+<rect x="186.75" y="44" width="3.41" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_032 (.hwp) 100.87ms</title></rect>
+<rect x="190.17" y="44" width="2.42" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_038 (.hwp) 71.54ms</title></rect>
+<rect x="192.60" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_044 (.pdf) 18.86ms</title></rect>
+<rect x="193.25" y="44" width="3.79" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_047 (.hwp) 111.95ms</title></rect>
+<rect x="197.05" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_049 (.docx) 30.34ms</title></rect>
+<rect x="198.09" y="44" width="8.42" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_051 (.hwp) 248.78ms</title></rect>
+<rect x="206.52" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_060 (.pdf) 24.71ms</title></rect>
+<rect x="207.37" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_061 (.pptx) 19.95ms</title></rect>
+<rect x="208.06" y="44" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_062 (.xlsx) 4.45ms</title></rect>
+<rect x="208.25" y="44" width="465.62" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_063 (.pdf) 13760.01ms</title></rect>
+<text x="125" y="83" text-anchor="end" font-size="11" font-weight="600" fill="#131628">kordoc T1 (30건)</text>
+<rect x="135" y="68" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.61" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_002 (.docx) 32.44ms</title></rect>
+<rect x="136.74" y="70" width="34.43" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_007 (.tif) 1017.53ms</title></rect>
+<rect x="171.20" y="70" width="6.28" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_022 (.hwpx) 185.7ms</title></rect>
+<rect x="177.50" y="70" width="4.52" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_023 (.pdf) 133.69ms</title></rect>
+<rect x="182.04" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_024 (.xls) 29.63ms</title></rect>
+<rect x="183.10" y="70" width="2.46" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_025 (.hwp) 72.75ms</title></rect>
+<rect x="185.58" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_028 (.hwpx) 7.53ms</title></rect>
+<rect x="185.85" y="70" width="2.87" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_030 (.hwp) 84.67ms</title></rect>
+<rect x="188.73" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_034 (.docx) 28.16ms</title></rect>
+<rect x="189.70" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_036 (.docx) 13.34ms</title></rect>
+<rect x="190.17" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_037 (.hwp) 18.41ms</title></rect>
+<rect x="190.80" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_040 (.hwp) 30.46ms</title></rect>
+<rect x="191.85" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_042 (.pdf) 25.92ms</title></rect>
+<rect x="192.74" y="70" width="5.24" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_045 (.hwp) 154.85ms</title></rect>
+<rect x="197.99" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_050 (.hwp) 8.89ms</title></rect>
+<rect x="198.31" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_052 (.pdf) 35.86ms</title></rect>
+<rect x="199.53" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_053 (.pdf) 25.17ms</title></rect>
+<rect x="200.40" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_054 (.hwpx) 23.6ms</title></rect>
+<rect x="201.22" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_055 (.hwp) 4.36ms</title></rect>
+<rect x="201.38" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_056 (.pptx) 38.53ms</title></rect>
+<rect x="202.70" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_057 (.pdf) 19.31ms</title></rect>
+<rect x="203.37" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_058 (.docx) 4ms</title></rect>
+<rect x="203.63" y="70" width="320.04" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_059 (.pdf) 9457.84ms</title></rect>
+<rect x="523.70" y="70" width="1.61" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_094 (.hwp) 47.71ms</title></rect>
+<rect x="525.33" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_095 (.pptx) 25.34ms</title></rect>
+<rect x="526.20" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_096 (.hwp) 6.99ms</title></rect>
+<rect x="526.45" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_097 (.hwp) 10.75ms</title></rect>
+<rect x="526.82" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_098 (.hwpx) 4.01ms</title></rect>
+<rect x="526.97" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_099 (.hwpx) 8.17ms</title></rect>
+<rect x="527.29" y="70" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_100 (.pdf) 18.65ms</title></rect>
+<text x="125" y="109" text-anchor="end" font-size="11" font-weight="600" fill="#131628">kordoc T2 (9건)</text>
+<rect x="135" y="94" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.61" y="96" width="7.03" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_003 (.pdf) 207.8ms</title></rect>
+<rect x="142.66" y="96" width="45.57" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_011 (.tif) 1346.61ms</title></rect>
+<rect x="188.25" y="96" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_033 (.pptx) 34.33ms</title></rect>
+<rect x="189.44" y="96" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_035 (.pptx) 34.19ms</title></rect>
+<rect x="190.61" y="96" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_039 (.pdf) 35.4ms</title></rect>
+<rect x="191.82" y="96" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_041 (.hwp) 17.47ms</title></rect>
+<rect x="192.43" y="96" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_043 (.docx) 13.87ms</title></rect>
+<rect x="192.91" y="96" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_046 (.hwpx) 14.48ms</title></rect>
+<rect x="193.42" y="96" width="736.52" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_048 (.pdf) 21765.84ms</title></rect>
+<text x="125" y="135" text-anchor="end" font-size="11" font-weight="600" fill="#131628">kordoc T3 (2건)</text>
+<rect x="135" y="120" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.61" y="122" width="7.03" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_001 (.pdf) 207.75ms</title></rect>
+<rect x="142.66" y="122" width="389.97" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_010 (.pdf) 11524.33ms</title></rect>
+<text x="125" y="161" text-anchor="end" font-size="11" font-weight="600" fill="#131628">kordoc T4 (32건)</text>
+<rect x="135" y="146" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.61" y="148" width="2.08" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_005 (.pptx) 61.52ms</title></rect>
+<rect x="137.72" y="148" width="74.84" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_009 (.tif) 2211.59ms</title></rect>
+<rect x="212.58" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_064 (.hwpx) 20.8ms</title></rect>
+<rect x="213.30" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_065 (.hwp) 23.99ms</title></rect>
+<rect x="214.12" y="148" width="3.49" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_066 (.hwp) 103.22ms</title></rect>
+<rect x="217.63" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_067 (.hwp) 38.38ms</title></rect>
+<rect x="218.96" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_068 (.docx) 33.95ms</title></rect>
+<rect x="220.12" y="148" width="5.72" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_069 (.pdf) 169.02ms</title></rect>
+<rect x="225.86" y="148" width="3.86" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_070 (.hwp) 114.13ms</title></rect>
+<rect x="229.74" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_071 (.docx) 29.66ms</title></rect>
+<rect x="230.76" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_072 (.pptx) 43.69ms</title></rect>
+<rect x="232.26" y="148" width="1.58" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_073 (.pdf) 46.7ms</title></rect>
+<rect x="233.86" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_074 (.hwpx) 18.98ms</title></rect>
+<rect x="234.53" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_075 (.pdf) 36.44ms</title></rect>
+<rect x="235.78" y="148" width="110.26" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_076 (.pdf) 3258.37ms</title></rect>
+<rect x="346.06" y="148" width="8.22" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_077 (.hwpx) 242.81ms</title></rect>
+<rect x="354.30" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_078 (.xlsx) 6.11ms</title></rect>
+<rect x="354.53" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_079 (.xls) 22.66ms</title></rect>
+<rect x="355.35" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_080 (.pdf) 27.52ms</title></rect>
+<rect x="356.30" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_081 (.docx) 31.17ms</title></rect>
+<rect x="357.38" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_082 (.hwpx) 9.65ms</title></rect>
+<rect x="357.73" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_083 (.pdf) 24.69ms</title></rect>
+<rect x="358.58" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_084 (.pptx) 29.6ms</title></rect>
+<rect x="359.61" y="148" width="9.39" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_085 (.hwp) 277.38ms</title></rect>
+<rect x="369.02" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_086 (.hwpx) 5.66ms</title></rect>
+<rect x="369.24" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_087 (.hwpx) 12.29ms</title></rect>
+<rect x="369.67" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_088 (.hwp) 13.5ms</title></rect>
+<rect x="370.14" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_089 (.pdf) 20.71ms</title></rect>
+<rect x="370.85" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_090 (.xlsx) 4.15ms</title></rect>
+<rect x="371.01" y="148" width="102.24" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_091 (.pdf) 3021.5ms</title></rect>
+<rect x="473.26" y="148" width="1.50" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_092 (.hwp) 9.04ms</title></rect>
+<rect x="473.58" y="148" width="69.89" height="18" fill="url(#kHatch)" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>kordoc doc_093 (.tif) 2065.46ms</title></rect>
+<line x1="135" y1="181" x2="930" y2="181" stroke="#CBD5E1" stroke-dasharray="4,4"/>
+<text x="125" y="205" text-anchor="end" font-size="11" font-weight="600" fill="#131628">ocr-speed T0 (8건)</text>
+<rect x="135" y="190" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.00" y="192" width="4.37" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_003 (.pdf) 129.01ms</title></rect>
+<rect x="139.39" y="192" width="25.41" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_011 (.tif) 750.82ms</title></rect>
+<rect x="164.81" y="192" width="6.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_022 (.hwpx) 192.08ms</title></rect>
+<rect x="171.33" y="192" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_031 (.docx) 19.24ms</title></rect>
+<rect x="171.99" y="192" width="3.56" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_032 (.hwp) 105.2ms</title></rect>
+<rect x="175.56" y="192" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_040 (.hwp) 34.29ms</title></rect>
+<rect x="176.73" y="192" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_044 (.pdf) 29.44ms</title></rect>
+<rect x="177.74" y="192" width="248.37" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_048 (.pdf) 7339.99ms</title></rect>
+<text x="125" y="231" text-anchor="end" font-size="11" font-weight="600" fill="#131628">ocr-speed T1 (9건)</text>
+<rect x="135" y="216" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.00" y="218" width="4.36" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_001 (.pdf) 128.97ms</title></rect>
+<rect x="139.38" y="218" width="191.09" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_010 (.pdf) 5647.1ms</title></rect>
+<rect x="330.51" y="218" width="2.53" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_094 (.hwp) 74.72ms</title></rect>
+<rect x="333.06" y="218" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_095 (.pptx) 34.12ms</title></rect>
+<rect x="334.24" y="218" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_096 (.hwp) 3.61ms</title></rect>
+<rect x="334.37" y="218" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_097 (.hwp) 16.12ms</title></rect>
+<rect x="334.94" y="218" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_098 (.hwpx) 22.89ms</title></rect>
+<rect x="335.74" y="218" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_099 (.hwpx) 7.74ms</title></rect>
+<rect x="336.02" y="218" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_100 (.pdf) 29.43ms</title></rect>
+<text x="125" y="257" text-anchor="end" font-size="11" font-weight="600" fill="#131628">ocr-speed T2 (37건)</text>
+<rect x="135" y="242" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.00" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_002 (.docx) 32.43ms</title></rect>
+<rect x="136.12" y="244" width="21.05" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_007 (.tif) 622.14ms</title></rect>
+<rect x="157.19" y="244" width="2.80" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_019 (.pdf) 82.84ms</title></rect>
+<rect x="160.02" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_020 (.pdf) 31.21ms</title></rect>
+<rect x="161.09" y="244" width="18.30" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_021 (.hwp) 540.94ms</title></rect>
+<rect x="179.41" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_049 (.docx) 32.23ms</title></rect>
+<rect x="180.52" y="244" width="7.41" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_051 (.hwp) 219.12ms</title></rect>
+<rect x="187.95" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_064 (.hwpx) 15.48ms</title></rect>
+<rect x="188.49" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_065 (.hwp) 15.94ms</title></rect>
+<rect x="189.05" y="244" width="3.77" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_066 (.hwp) 111.35ms</title></rect>
+<rect x="192.83" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_067 (.hwp) 28.37ms</title></rect>
+<rect x="193.80" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_068 (.docx) 12.17ms</title></rect>
+<rect x="194.23" y="244" width="1.73" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_069 (.pdf) 51.16ms</title></rect>
+<rect x="195.98" y="244" width="3.89" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_070 (.hwp) 114.99ms</title></rect>
+<rect x="199.88" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_071 (.docx) 35.38ms</title></rect>
+<rect x="201.10" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_072 (.pptx) 43ms</title></rect>
+<rect x="202.58" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_073 (.pdf) 24.15ms</title></rect>
+<rect x="203.41" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_074 (.hwpx) 23.93ms</title></rect>
+<rect x="204.24" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_075 (.pdf) 26.75ms</title></rect>
+<rect x="205.16" y="244" width="55.28" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_076 (.pdf) 1633.67ms</title></rect>
+<rect x="260.47" y="244" width="8.73" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_077 (.hwpx) 258.02ms</title></rect>
+<rect x="269.22" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_078 (.xlsx) 7.72ms</title></rect>
+<rect x="269.50" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_079 (.xls) 25.2ms</title></rect>
+<rect x="270.40" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_080 (.pdf) 23ms</title></rect>
+<rect x="271.19" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_081 (.docx) 22.55ms</title></rect>
+<rect x="271.97" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_082 (.hwpx) 4.3ms</title></rect>
+<rect x="272.13" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_083 (.pdf) 20.57ms</title></rect>
+<rect x="272.84" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_084 (.pptx) 22.47ms</title></rect>
+<rect x="273.62" y="244" width="10.17" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_085 (.hwp) 300.56ms</title></rect>
+<rect x="283.81" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_086 (.hwpx) 8.76ms</title></rect>
+<rect x="284.12" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_087 (.hwpx) 10.46ms</title></rect>
+<rect x="284.49" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_088 (.hwp) 12.36ms</title></rect>
+<rect x="284.92" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_089 (.pdf) 26.62ms</title></rect>
+<rect x="285.83" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_090 (.xlsx) 7.31ms</title></rect>
+<rect x="286.10" y="244" width="39.03" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_091 (.pdf) 1153.28ms</title></rect>
+<rect x="325.14" y="244" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_092 (.hwp) 10.31ms</title></rect>
+<rect x="325.50" y="244" width="25.58" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_093 (.tif) 755.81ms</title></rect>
+<text x="125" y="283" text-anchor="end" font-size="11" font-weight="600" fill="#131628">ocr-speed T3 (10건)</text>
+<rect x="135" y="268" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.00" y="270" width="2.04" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_005 (.pptx) 60.38ms</title></rect>
+<rect x="137.07" y="270" width="36.70" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_009 (.tif) 1084.64ms</title></rect>
+<rect x="173.78" y="270" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_036 (.docx) 24.43ms</title></rect>
+<rect x="174.62" y="270" width="2.45" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_038 (.hwp) 72.31ms</title></rect>
+<rect x="177.08" y="270" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_046 (.hwpx) 11.69ms</title></rect>
+<rect x="177.49" y="270" width="2.83" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_047 (.hwp) 83.67ms</title></rect>
+<rect x="180.34" y="270" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_050 (.hwp) 16.31ms</title></rect>
+<rect x="180.91" y="270" width="2.31" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_053 (.pdf) 68.14ms</title></rect>
+<rect x="183.22" y="270" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_057 (.pdf) 28.82ms</title></rect>
+<rect x="184.21" y="270" width="160.59" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_059 (.pdf) 4745.68ms</title></rect>
+<text x="125" y="309" text-anchor="end" font-size="11" font-weight="600" fill="#131628">ocr-speed T4 (36건)</text>
+<rect x="135" y="294" width="795" height="22" fill="#F9FAFC" rx="3"/>
+<rect x="135.00" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_004 (.hwp) 11.16ms</title></rect>
+<rect x="135.40" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_006 (.docx) 30.84ms</title></rect>
+<rect x="136.45" y="296" width="3.41" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_008 (.pdf) 100.85ms</title></rect>
+<rect x="139.88" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_012 (.pdf) 31.29ms</title></rect>
+<rect x="140.95" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_013 (.docx) 17.09ms</title></rect>
+<rect x="141.54" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_014 (.hwpx) 12.1ms</title></rect>
+<rect x="141.96" y="296" width="6.70" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_015 (.hwp) 197.97ms</title></rect>
+<rect x="148.68" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_016 (.pdf) 25.53ms</title></rect>
+<rect x="149.56" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_017 (.pdf) 25.69ms</title></rect>
+<rect x="150.45" y="296" width="14.39" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_018 (.hwpx) 425.36ms</title></rect>
+<rect x="164.86" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_023 (.pdf) 20.2ms</title></rect>
+<rect x="165.56" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_024 (.xls) 25.27ms</title></rect>
+<rect x="166.47" y="296" width="1.83" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_025 (.hwp) 54.17ms</title></rect>
+<rect x="168.32" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_026 (.pdf) 21.36ms</title></rect>
+<rect x="169.05" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_027 (.xlsx) 3.65ms</title></rect>
+<rect x="169.18" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_028 (.hwpx) 3.8ms</title></rect>
+<rect x="169.33" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_029 (.hwpx) 6.45ms</title></rect>
+<rect x="169.56" y="296" width="2.82" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_030 (.hwp) 83.33ms</title></rect>
+<rect x="172.39" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_033 (.pptx) 22.31ms</title></rect>
+<rect x="173.16" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_034 (.docx) 17.25ms</title></rect>
+<rect x="173.76" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_035 (.pptx) 24.61ms</title></rect>
+<rect x="174.61" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_037 (.hwp) 13.76ms</title></rect>
+<rect x="175.09" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_039 (.pdf) 22.21ms</title></rect>
+<rect x="175.86" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_041 (.hwp) 5.45ms</title></rect>
+<rect x="176.05" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_042 (.pdf) 18.48ms</title></rect>
+<rect x="176.69" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_043 (.docx) 5.87ms</title></rect>
+<rect x="176.90" y="296" width="3.74" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_045 (.hwp) 110.45ms</title></rect>
+<rect x="180.65" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_052 (.pdf) 22.81ms</title></rect>
+<rect x="181.43" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_054 (.hwpx) 8.76ms</title></rect>
+<rect x="181.74" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_055 (.hwp) 4.17ms</title></rect>
+<rect x="181.89" y="296" width="2.23" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_056 (.pptx) 65.77ms</title></rect>
+<rect x="184.14" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_058 (.docx) 10.37ms</title></rect>
+<rect x="184.50" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_060 (.pdf) 21.17ms</title></rect>
+<rect x="185.23" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_061 (.pptx) 3.15ms</title></rect>
+<rect x="185.35" y="296" width="1.50" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_062 (.xlsx) 3.88ms</title></rect>
+<rect x="185.50" y="296" width="195.85" height="18" fill="#2563EB" stroke="#FFFFFF" stroke-width="0.6" rx="2"><title>ocr-speed doc_063 (.pdf) 5787.86ms</title></rect>
+</svg></div>
+    <div class="table-wrap" style="margin-top:16px;">
+      <table>
+        <thead>
+          <tr>
+            <th>워커 스레드</th>
+            <th class="num">kordoc<br>처리 건수</th>
+            <th class="num">kordoc<br>누적 작업시간 (가동률)</th>
+            <th class="num">ocr-speed<br>처리 건수</th>
+            <th class="num">ocr-speed<br>누적 작업시간 (가동률)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Thread 0</strong></td><td class='num'>27건</td><td class='num'>15,895.4 ms (67.7%)</td><td class='num'>8건</td><td class='num'>8,600.1 ms (100.0%)</td></tr><tr><td><strong>Thread 1</strong></td><td class='num'>30건</td><td class='num'>11,574.3 ms (49.3%)</td><td class='num'>9건</td><td class='num'>5,964.7 ms (69.3%)</td></tr><tr><td><strong>Thread 2</strong></td><td class='num'>9건</td><td class='num'>23,470.0 ms (100.0%)</td><td class='num'>37건</td><td class='num'>6,366.6 ms (74.0%)</td></tr><tr><td><strong>Thread 3</strong></td><td class='num'>2건</td><td class='num'>11,732.1 ms (50.0%)</td><td class='num'>10건</td><td class='num'>6,196.1 ms (72.0%)</td></tr><tr><td><strong>Thread 4</strong></td><td class='num'>32건</td><td class='num'>12,034.3 ms (51.3%)</td><td class='num'>36건</td><td class='num'>7,264.4 ms (84.4%)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 실시간 CPU 사용률 및 메모리 RSS 추이 (100ms 샘플링)</h2>
+    <p class="sec-desc">루트 Node 프로세스와 보조 워커·자식 프로세스를 모두 합산한 100ms 단위 시계열 추이</p>
+    <div class="two-col">
+      <div class="svg-box"><svg viewBox="0 0 470 275" width="100%" role="img" aria-label="실시간 프로세스 트리 CPU 사용률 (100ms)">
+<rect x="0" y="0" width="470" height="275" fill="#FFFFFF" rx="8"/>
+<text x="64" y="20" font-size="13" font-weight="700" fill="#131628">실시간 프로세스 트리 CPU 사용률 (100ms)</text>
+<line x1="64" y1="38" x2="86" y2="38" stroke="#131628" stroke-width="2.2" stroke-dasharray="5,3"/>
+<text x="92" y="42" font-size="11" fill="#131628">kordoc</text>
+<line x1="160" y1="38" x2="182" y2="38" stroke="#2563EB" stroke-width="2.4"/>
+<text x="188" y="42" font-size="11" font-weight="600" fill="#2563EB">ocr-speed</text>
+<line x1="64" y1="239.0" x2="450" y2="239.0" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="243.0" text-anchor="end" font-size="10" fill="#697289">0%</text>
+<line x1="64" y1="193.2" x2="450" y2="193.2" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="197.2" text-anchor="end" font-size="10" fill="#697289">242%</text>
+<line x1="64" y1="147.5" x2="450" y2="147.5" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="151.5" text-anchor="end" font-size="10" fill="#697289">483%</text>
+<line x1="64" y1="101.8" x2="450" y2="101.8" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="105.8" text-anchor="end" font-size="10" fill="#697289">725%</text>
+<line x1="64" y1="56.0" x2="450" y2="56.0" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="60.0" text-anchor="end" font-size="10" fill="#697289">966%</text>
+<text x="64.0" y="255" text-anchor="middle" font-size="10" fill="#697289">0.0s</text>
+<text x="160.5" y="255" text-anchor="middle" font-size="10" fill="#697289">6.2s</text>
+<text x="257.0" y="255" text-anchor="middle" font-size="10" fill="#697289">12.4s</text>
+<text x="353.5" y="255" text-anchor="middle" font-size="10" fill="#697289">18.7s</text>
+<text x="450.0" y="255" text-anchor="middle" font-size="10" fill="#697289">24.9s</text>
+<polyline fill="none" stroke="#131628" stroke-width="2" stroke-dasharray="5,3" points="64.2,239.0 66.5,217.6 70.5,212.2 74.4,229.0 76.6,232.8 78.9,235.2 82.4,237.6 85.8,238.5 89.3,229.1 91.6,180.0 93.6,151.5 96.0,133.6 98.1,116.6 99.9,109.1 103.3,113.3 107.4,110.0 109.6,115.7 113.5,110.4 115.9,115.6 118.7,115.2 121.8,107.3 124.8,96.2 127.9,83.9 131.1,79.3 133.3,85.3 135.5,92.7 139.5,95.5 142.2,109.6 144.6,113.4 147.7,118.9 149.7,117.3 151.7,119.2 154.0,108.8 157.9,112.0 161.4,112.1 165.3,117.7 167.2,119.8 170.8,120.3 173.9,118.2 175.7,122.6 178.5,127.8 180.9,132.3 183.0,131.5 184.8,130.3 187.9,117.6 190.5,110.5 193.7,110.0 195.8,116.6 199.5,106.9 201.4,108.7 203.9,109.2 205.9,110.1 207.7,114.7 209.6,114.0 213.2,117.9 215.3,116.4 218.4,121.3 222.3,120.5 225.2,111.7 229.0,117.5 230.8,115.8 233.7,116.8 236.4,113.1 238.3,112.4 240.8,113.9 244.1,111.8 247.1,109.7 249.1,115.1 250.9,114.3 254.7,117.3 258.7,112.3 260.6,111.6 264.6,110.3 267.1,116.1 271.0,151.7 273.0,147.0 276.3,176.9 279.9,183.0 282.1,186.7 285.0,192.8 287.3,190.1 290.4,192.5 294.2,194.8 298.1,191.5 301.8,187.9 304.0,190.7 307.4,195.3 310.9,188.5 313.7,191.9 317.4,191.6 320.4,196.3 322.4,194.1 325.1,191.8 327.9,191.5 331.5,187.2 335.1,187.7 339.0,213.4 342.7,216.8 345.8,214.3 348.5,216.3 351.9,213.0 353.7,213.2 356.4,215.8 360.4,215.7 364.0,213.4 366.8,215.9 370.8,216.2 373.9,216.4 377.8,213.4 381.8,215.8 385.0,213.9 388.4,211.8 392.1,216.2 396.0,217.9 400.0,217.4 403.9,214.0 407.4,214.2 411.2,212.8 415.0,215.3 416.8,215.7 420.3,217.1 424.4,215.1 428.4,210.3 432.4,215.1 435.5,214.7 439.0,215.5 442.6,214.1 446.6,213.4 450.0,214.2"/>
+<polyline fill="none" stroke="#2563EB" stroke-width="2.2" points="64.2,239.0 67.9,176.4 69.9,142.5 71.7,123.7 75.3,116.4 79.1,108.3 82.0,109.0 84.4,109.4 86.4,104.2 88.4,104.7 90.8,94.6 93.9,83.6 95.9,89.2 99.9,83.3 101.8,88.5 103.9,92.2 108.0,97.7 112.0,92.9 116.2,75.6 120.1,76.3 122.4,87.2 125.6,91.7 128.1,104.5 130.8,109.1 132.9,110.9 134.8,105.5 136.6,96.8 140.2,98.6 144.2,95.9 146.9,79.1 151.1,87.6 153.2,79.7 157.3,82.8 160.3,94.8 162.3,99.1 164.4,139.7 167.1,159.7 169.9,166.3 172.3,166.4 176.4,172.2 178.6,172.7 182.4,206.8 184.3,209.0 188.2,207.9 190.2,203.6 193.4,198.4 195.9,204.9 198.8,209.0"/>
+</svg></div>
+      <div class="svg-box"><svg viewBox="0 0 470 275" width="100%" role="img" aria-label="실시간 프로세스 트리 메모리 RSS (100ms)">
+<rect x="0" y="0" width="470" height="275" fill="#FFFFFF" rx="8"/>
+<text x="64" y="20" font-size="13" font-weight="700" fill="#131628">실시간 프로세스 트리 메모리 RSS (100ms)</text>
+<line x1="64" y1="38" x2="86" y2="38" stroke="#131628" stroke-width="2.2" stroke-dasharray="5,3"/>
+<text x="92" y="42" font-size="11" fill="#131628">kordoc</text>
+<line x1="160" y1="38" x2="182" y2="38" stroke="#2563EB" stroke-width="2.4"/>
+<text x="188" y="42" font-size="11" font-weight="600" fill="#2563EB">ocr-speed</text>
+<line x1="64" y1="239.0" x2="450" y2="239.0" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="243.0" text-anchor="end" font-size="10" fill="#697289">0MiB</text>
+<line x1="64" y1="193.2" x2="450" y2="193.2" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="197.2" text-anchor="end" font-size="10" fill="#697289">2,074MiB</text>
+<line x1="64" y1="147.5" x2="450" y2="147.5" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="151.5" text-anchor="end" font-size="10" fill="#697289">4,147MiB</text>
+<line x1="64" y1="101.8" x2="450" y2="101.8" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="105.8" text-anchor="end" font-size="10" fill="#697289">6,221MiB</text>
+<line x1="64" y1="56.0" x2="450" y2="56.0" stroke="#E2E6EF" stroke-width="1"/>
+<text x="56" y="60.0" text-anchor="end" font-size="10" fill="#697289">8,295MiB</text>
+<text x="64.0" y="255" text-anchor="middle" font-size="10" fill="#697289">0.0s</text>
+<text x="160.5" y="255" text-anchor="middle" font-size="10" fill="#697289">6.2s</text>
+<text x="257.0" y="255" text-anchor="middle" font-size="10" fill="#697289">12.4s</text>
+<text x="353.5" y="255" text-anchor="middle" font-size="10" fill="#697289">18.7s</text>
+<text x="450.0" y="255" text-anchor="middle" font-size="10" fill="#697289">24.9s</text>
+<polyline fill="none" stroke="#131628" stroke-width="2" stroke-dasharray="5,3" points="64.2,238.9 66.5,228.8 70.5,228.8 74.4,228.8 76.6,228.8 78.9,228.8 82.4,228.8 85.8,228.8 89.3,226.5 91.6,220.4 93.6,215.4 96.0,205.3 98.1,198.9 99.9,197.8 103.3,192.9 107.4,188.9 109.6,187.9 113.5,187.0 115.9,186.1 118.7,189.6 121.8,183.2 124.8,174.1 127.9,165.8 131.1,159.3 133.3,155.2 135.5,154.3 139.5,149.4 142.2,146.0 144.6,145.6 147.7,145.0 149.7,142.0 151.7,141.2 154.0,140.7 157.9,140.0 161.4,139.9 165.3,139.4 167.2,139.1 170.8,138.6 173.9,134.4 175.7,134.4 178.5,132.5 180.9,132.5 183.0,132.3 184.8,132.2 187.9,132.0 190.5,132.0 193.7,131.1 195.8,131.1 199.5,126.9 201.4,126.9 203.9,126.8 205.9,126.8 207.7,126.5 209.6,126.0 213.2,124.5 215.3,124.4 218.4,124.4 222.3,124.3 225.2,122.7 229.0,122.7 230.8,122.9 233.7,122.6 236.4,122.6 238.3,122.6 240.8,122.6 244.1,122.6 247.1,125.2 249.1,125.2 250.9,126.6 254.7,125.2 258.7,125.2 260.6,125.2 264.6,125.1 267.1,125.1 271.0,147.8 273.0,148.4 276.3,157.8 279.9,157.9 282.1,159.6 285.0,159.6 287.3,159.4 290.4,159.4 294.2,159.4 298.1,159.4 301.8,159.4 304.0,159.4 307.4,159.3 310.9,159.3 313.7,159.3 317.4,159.3 320.4,159.3 322.4,159.3 325.1,159.3 327.9,159.3 331.5,159.3 335.1,162.1 339.0,176.1 342.7,176.1 345.8,176.0 348.5,176.0 351.9,176.0 353.7,176.0 356.4,176.0 360.4,176.0 364.0,176.0 366.8,176.0 370.8,176.7 373.9,176.7 377.8,176.7 381.8,176.7 385.0,176.6 388.4,176.6 392.1,176.6 396.0,176.6 400.0,176.6 403.9,176.6 407.4,176.6 411.2,176.6 415.0,176.6 416.8,176.6 420.3,176.6 424.4,176.6 428.4,176.4 432.4,184.5 435.5,184.5 439.0,184.5 442.6,193.4 446.6,193.4 450.0,193.4"/>
+<polyline fill="none" stroke="#2563EB" stroke-width="2.2" points="64.2,238.9 67.9,225.6 69.9,218.6 71.7,209.1 75.3,197.7 79.1,194.3 82.0,187.7 84.4,185.3 86.4,181.5 88.4,178.6 90.8,177.4 93.9,168.2 95.9,164.5 99.9,148.3 101.8,139.6 103.9,127.8 108.0,115.4 112.0,103.9 116.2,97.9 120.1,91.3 122.4,89.4 125.6,93.8 128.1,93.5 130.8,92.7 132.9,92.0 134.8,91.1 136.6,87.3 140.2,82.8 144.2,79.8 146.9,77.6 151.1,76.1 153.2,75.6 157.3,75.8 160.3,95.5 162.3,94.7 164.4,121.7 167.1,135.2 169.9,135.6 172.3,135.0 176.4,134.9 178.6,135.1 182.4,163.0 184.3,162.3 188.2,162.3 190.2,162.3 193.4,162.0 195.9,162.0 198.8,162.0"/>
+</svg></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 포맷별 처리 속도 및 독립 GT 정확도 비교</h2>
+    <p class="sec-desc">문서 포맷 8종별 평균/p95 지연 시간, 독립 외부 추출기 기준 토큰 재현율, 엔진 간 일치 건수</p>
+    <div class="svg-box" style="margin-bottom:16px;"><svg viewBox="0 0 960 484" width="100%" role="img" aria-label="포맷별 평균 처리 시간 비교">
+<defs>
+  <pattern id="kBarHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#131628"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#697289" stroke-width="2"/>
+  </pattern>
+</defs>
+<rect x="0" y="0" width="960" height="484" fill="#FFFFFF" rx="8"/>
+<rect x="215" y="12" width="14" height="12" fill="url(#kBarHatch)" rx="2"/>
+<text x="235" y="22" font-size="12" font-weight="600" fill="#131628">kordoc 평균 (ms)</text>
+<rect x="375" y="12" width="14" height="12" fill="#2563EB" rx="2"/>
+<text x="395" y="22" font-size="12" font-weight="600" fill="#2563EB">ocr-speed 평균 (ms)</text>
+<text x="205" y="62" text-anchor="end" font-size="12" font-weight="600" fill="#131628">PDF (디지털 텍스트) (24건)</text>
+<rect x="215" y="44" width="3.5" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="224.5" y="56" font-size="11" fill="#131628">57.7 ms</text>
+<rect x="215" y="62" width="2.6" height="15" fill="#2563EB" rx="3"/>
+<text x="223.6" y="74" font-size="11" font-weight="600" fill="#2563EB">42.1 ms</text>
+<text x="205" y="108" text-anchor="end" font-size="12" font-weight="600" fill="#131628">PDF (스캔·OCR 포함) (6건)</text>
+<rect x="215" y="90" width="635.0" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="856.0" y="102" font-size="11" fill="#131628">10,464.6 ms</text>
+<rect x="215" y="108" width="266.1" height="15" fill="#2563EB" rx="3"/>
+<text x="487.1" y="120" font-size="11" font-weight="600" fill="#2563EB">4,384.6 ms</text>
+<text x="205" y="154" text-anchor="end" font-size="12" font-weight="600" fill="#131628">HWP (한컴 5.x) (25건)</text>
+<rect x="215" y="136" width="5.5" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="226.5" y="148" font-size="11" fill="#131628">89.9 ms</text>
+<rect x="215" y="154" width="5.4" height="15" fill="#2563EB" rx="3"/>
+<text x="226.4" y="166" font-size="11" font-weight="600" fill="#2563EB">89.6 ms</text>
+<text x="205" y="200" text-anchor="end" font-size="12" font-weight="600" fill="#131628">HWPX (OWPML) (15건)</text>
+<rect x="215" y="182" width="4.0" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="225.0" y="194" font-size="11" fill="#131628">66.1 ms</text>
+<rect x="215" y="200" width="4.1" height="15" fill="#2563EB" rx="3"/>
+<text x="225.1" y="212" font-size="11" font-weight="600" fill="#2563EB">67.5 ms</text>
+<text x="205" y="246" text-anchor="end" font-size="12" font-weight="600" fill="#131628">DOCX (Word) (12건)</text>
+<rect x="215" y="228" width="2.0" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="223.0" y="240" font-size="11" fill="#131628">24.1 ms</text>
+<rect x="215" y="246" width="2.0" height="15" fill="#2563EB" rx="3"/>
+<text x="223.0" y="258" font-size="11" font-weight="600" fill="#2563EB">21.6 ms</text>
+<text x="205" y="292" text-anchor="end" font-size="12" font-weight="600" fill="#131628">PPTX (발표자료) (8건)</text>
+<rect x="215" y="274" width="2.2" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="223.2" y="286" font-size="11" fill="#131628">35.9 ms</text>
+<rect x="215" y="292" width="2.1" height="15" fill="#2563EB" rx="3"/>
+<text x="223.1" y="304" font-size="11" font-weight="600" fill="#2563EB">34.5 ms</text>
+<text x="205" y="338" text-anchor="end" font-size="12" font-weight="600" fill="#131628">XLSX (엑셀) (4건)</text>
+<rect x="215" y="320" width="2.0" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="223.0" y="332" font-size="11" fill="#131628">6.1 ms</text>
+<rect x="215" y="338" width="2.0" height="15" fill="#2563EB" rx="3"/>
+<text x="223.0" y="350" font-size="11" font-weight="600" fill="#2563EB">5.6 ms</text>
+<text x="205" y="384" text-anchor="end" font-size="12" font-weight="600" fill="#131628">XLS (구형 엑셀) (2건)</text>
+<rect x="215" y="366" width="2.0" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="223.0" y="378" font-size="11" fill="#131628">26.1 ms</text>
+<rect x="215" y="384" width="2.0" height="15" fill="#2563EB" rx="3"/>
+<text x="223.0" y="396" font-size="11" font-weight="600" fill="#2563EB">25.2 ms</text>
+<text x="205" y="430" text-anchor="end" font-size="12" font-weight="600" fill="#131628">이미지 (OCR) (4건)</text>
+<rect x="215" y="412" width="100.7" height="15" fill="url(#kBarHatch)" rx="3"/>
+<text x="321.7" y="424" font-size="11" fill="#131628">1,660.3 ms</text>
+<rect x="215" y="430" width="48.7" height="15" fill="#2563EB" rx="3"/>
+<text x="269.7" y="442" font-size="11" font-weight="600" fill="#2563EB">803.4 ms</text>
+</svg></div>
+    <div class="svg-box" style="margin-bottom:16px;"><svg viewBox="0 0 960 510" width="100%" role="img" aria-label="포맷별 독립 GT 정확도 비교">
+<defs>
+  <pattern id="kAccHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#131628"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#697289" stroke-width="2"/>
+  </pattern>
+</defs>
+<rect x="0" y="0" width="960" height="510" fill="#FFFFFF" rx="8"/>
+<rect x="235" y="12" width="14" height="12" fill="url(#kAccHatch)" rx="2"/>
+<text x="255" y="22" font-size="12" font-weight="600" fill="#131628">kordoc (%)</text>
+<rect x="365" y="12" width="14" height="12" fill="#2563EB" rx="2"/>
+<text x="385" y="22" font-size="12" font-weight="600" fill="#2563EB">ocr-speed (%)</text>
+<line x1="235.0" y1="36" x2="235.0" y2="480" stroke="#E2E6EF" stroke-width="1"/>
+<text x="235.0" y="496" text-anchor="middle" font-size="10" fill="#697289">0%</text>
+<line x1="395.0" y1="36" x2="395.0" y2="480" stroke="#E2E6EF" stroke-width="1"/>
+<text x="395.0" y="496" text-anchor="middle" font-size="10" fill="#697289">25%</text>
+<line x1="555.0" y1="36" x2="555.0" y2="480" stroke="#E2E6EF" stroke-width="1"/>
+<text x="555.0" y="496" text-anchor="middle" font-size="10" fill="#697289">50%</text>
+<line x1="715.0" y1="36" x2="715.0" y2="480" stroke="#E2E6EF" stroke-width="1"/>
+<text x="715.0" y="496" text-anchor="middle" font-size="10" fill="#697289">75%</text>
+<line x1="875.0" y1="36" x2="875.0" y2="480" stroke="#E2E6EF" stroke-width="1"/>
+<text x="875.0" y="496" text-anchor="middle" font-size="10" fill="#697289">100%</text>
+<text x="225" y="62" text-anchor="end" font-size="12" font-weight="600" fill="#131628">PDF (디지털 텍스트) 토큰 재현</text>
+<rect x="235" y="44" width="630.1" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="871.1" y="55" font-size="11" fill="#131628">98.46%</text>
+<rect x="235" y="61" width="630.1" height="14" fill="#2563EB" rx="3"/>
+<text x="871.1" y="72" font-size="11" font-weight="600" fill="#2563EB">98.46%</text>
+<text x="225" y="106" text-anchor="end" font-size="12" font-weight="600" fill="#131628">PDF (스캔·OCR 포함) 토큰 재현</text>
+<rect x="235" y="88" width="611.1" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="852.1" y="99" font-size="11" fill="#131628">95.49%</text>
+<rect x="235" y="105" width="611.1" height="14" fill="#2563EB" rx="3"/>
+<text x="852.1" y="116" font-size="11" font-weight="600" fill="#2563EB">95.49%</text>
+<text x="225" y="150" text-anchor="end" font-size="12" font-weight="600" fill="#131628">HWP (한컴 5.x) 토큰 재현</text>
+<rect x="235" y="132" width="636.7" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="877.7" y="143" font-size="11" fill="#131628">99.48%</text>
+<rect x="235" y="149" width="636.7" height="14" fill="#2563EB" rx="3"/>
+<text x="877.7" y="160" font-size="11" font-weight="600" fill="#2563EB">99.48%</text>
+<text x="225" y="194" text-anchor="end" font-size="12" font-weight="600" fill="#131628">HWPX (OWPML) 토큰 재현</text>
+<rect x="235" y="176" width="639.0" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="880.0" y="187" font-size="11" fill="#131628">99.84%</text>
+<rect x="235" y="193" width="639.0" height="14" fill="#2563EB" rx="3"/>
+<text x="880.0" y="204" font-size="11" font-weight="600" fill="#2563EB">99.84%</text>
+<text x="225" y="238" text-anchor="end" font-size="12" font-weight="600" fill="#131628">DOCX (Word) 토큰 재현</text>
+<rect x="235" y="220" width="585.8" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="826.8" y="231" font-size="11" fill="#131628">91.53%</text>
+<rect x="235" y="237" width="585.8" height="14" fill="#2563EB" rx="3"/>
+<text x="826.8" y="248" font-size="11" font-weight="600" fill="#2563EB">91.53%</text>
+<text x="225" y="282" text-anchor="end" font-size="12" font-weight="600" fill="#131628">PPTX (발표자료) 토큰 재현</text>
+<rect x="235" y="264" width="623.7" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="864.7" y="275" font-size="11" fill="#131628">97.46%</text>
+<rect x="235" y="281" width="623.7" height="14" fill="#2563EB" rx="3"/>
+<text x="864.7" y="292" font-size="11" font-weight="600" fill="#2563EB">97.46%</text>
+<text x="225" y="326" text-anchor="end" font-size="12" font-weight="600" fill="#131628">XLSX (엑셀) 토큰 재현</text>
+<rect x="235" y="308" width="622.1" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="863.1" y="319" font-size="11" fill="#131628">97.21%</text>
+<rect x="235" y="325" width="622.1" height="14" fill="#2563EB" rx="3"/>
+<text x="863.1" y="336" font-size="11" font-weight="600" fill="#2563EB">97.21%</text>
+<text x="225" y="370" text-anchor="end" font-size="12" font-weight="600" fill="#131628">XLS (구형 엑셀) 토큰 재현</text>
+<rect x="235" y="352" width="634.3" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="875.3" y="363" font-size="11" fill="#131628">99.11%</text>
+<rect x="235" y="369" width="634.3" height="14" fill="#2563EB" rx="3"/>
+<text x="875.3" y="380" font-size="11" font-weight="600" fill="#2563EB">99.11%</text>
+<text x="225" y="414" text-anchor="end" font-size="12" font-weight="600" fill="#131628">핵심 문구 보존</text>
+<rect x="235" y="396" width="640.0" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="881.0" y="407" font-size="11" fill="#131628">100.00%</text>
+<rect x="235" y="413" width="640.0" height="14" fill="#2563EB" rx="3"/>
+<text x="881.0" y="424" font-size="11" font-weight="600" fill="#2563EB">100.00%</text>
+<text x="225" y="458" text-anchor="end" font-size="12" font-weight="600" fill="#131628">표 구조 무결성</text>
+<rect x="235" y="440" width="640.0" height="14" fill="url(#kAccHatch)" rx="3"/>
+<text x="881.0" y="451" font-size="11" fill="#131628">100.00%</text>
+<rect x="235" y="457" width="640.0" height="14" fill="#2563EB" rx="3"/>
+<text x="881.0" y="468" font-size="11" font-weight="600" fill="#2563EB">100.00%</text>
+</svg></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>포맷</th>
+            <th class="num">문서 수</th>
+            <th class="num">kordoc<br>성공</th>
+            <th class="num">ocr-speed<br>성공</th>
+            <th class="num">kordoc<br>평균(ms)</th>
+            <th class="num">ocr-speed<br>평균(ms)</th>
+            <th class="num">kordoc<br>p95(ms)</th>
+            <th class="num">ocr-speed<br>p95(ms)</th>
+            <th class="num">kordoc<br>GT 재현율</th>
+            <th class="num">ocr-speed<br>GT 재현율</th>
+            <th class="num">바이트 일치</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>PDF (디지털 텍스트)</strong></td><td class='num'>24</td><td class='num'>24/24</td><td class='num'>24/24</td><td class='num'>57.7</td><td class='num'>42.1</td><td class='num'>207.8</td><td class='num'>129.0</td><td class='num'>98.46%</td><td class='num'>98.46%</td><td class='num'>24/24</td></tr><tr><td><strong>PDF (스캔·OCR 포함)</strong></td><td class='num'>6</td><td class='num'>6/6</td><td class='num'>6/6</td><td class='num'>10,464.6</td><td class='num'>4,384.6</td><td class='num'>21,765.8</td><td class='num'>7,340.0</td><td class='num'>95.49%</td><td class='num'>95.49%</td><td class='num'>6/6</td></tr><tr><td><strong>HWP (한컴 5.x)</strong></td><td class='num'>25</td><td class='num'>25/25</td><td class='num'>25/25</td><td class='num'>89.9</td><td class='num'>89.6</td><td class='num'>277.4</td><td class='num'>300.6</td><td class='num'>99.48%</td><td class='num'>99.48%</td><td class='num'>25/25</td></tr><tr><td><strong>HWPX (OWPML)</strong></td><td class='num'>15</td><td class='num'>15/15</td><td class='num'>15/15</td><td class='num'>66.1</td><td class='num'>67.5</td><td class='num'>421.2</td><td class='num'>425.4</td><td class='num'>99.84%</td><td class='num'>99.84%</td><td class='num'>15/15</td></tr><tr><td><strong>DOCX (Word)</strong></td><td class='num'>12</td><td class='num'>12/12</td><td class='num'>12/12</td><td class='num'>24.1</td><td class='num'>21.6</td><td class='num'>34.0</td><td class='num'>35.4</td><td class='num'>91.53%</td><td class='num'>91.53%</td><td class='num'>12/12</td></tr><tr><td><strong>PPTX (발표자료)</strong></td><td class='num'>8</td><td class='num'>8/8</td><td class='num'>8/8</td><td class='num'>35.9</td><td class='num'>34.5</td><td class='num'>61.5</td><td class='num'>65.8</td><td class='num'>97.46%</td><td class='num'>97.46%</td><td class='num'>8/8</td></tr><tr><td><strong>XLSX (엑셀)</strong></td><td class='num'>4</td><td class='num'>4/4</td><td class='num'>4/4</td><td class='num'>6.1</td><td class='num'>5.6</td><td class='num'>9.6</td><td class='num'>7.7</td><td class='num'>97.21%</td><td class='num'>97.21%</td><td class='num'>4/4</td></tr><tr><td><strong>XLS (구형 엑셀)</strong></td><td class='num'>2</td><td class='num'>2/2</td><td class='num'>2/2</td><td class='num'>26.1</td><td class='num'>25.2</td><td class='num'>29.6</td><td class='num'>25.3</td><td class='num'>99.11%</td><td class='num'>99.11%</td><td class='num'>2/2</td></tr><tr><td><strong>이미지 (OCR)</strong></td><td class='num'>4</td><td class='num'>4/4</td><td class='num'>4/4</td><td class='num'>1,660.3</td><td class='num'>803.4</td><td class='num'>2,211.6</td><td class='num'>1,084.6</td><td class='num'>N/A</td><td class='num'>N/A</td><td class='num'>4/4</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>6. kordoc vs ocr-speed 출력 차이 문서 전수 분석 (0건)</h2>
+    <p class="sec-desc">바이트 단위 완전 일치 100건, 공백 정규화 일치 100건, 차이가 발생한 문서의 원인과 첫 차이 스니펫</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>문서 ID</th>
+            <th>확장자</th>
+            <th>유형</th>
+            <th class="num">kordoc<br>글자수</th>
+            <th class="num">ocr-speed<br>글자수</th>
+            <th class="num">유사도</th>
+            <th>차이 추정 원인</th>
+            <th>첫 차이 스니펫</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td colspan='8' style='text-align:center;color:#697289;'>100건 전체 문서의 마크다운 출력이 바이트 단위로 완전 일치했습니다.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>7. 전체 100건 문서 상세 측정표</h2>
+    <p class="sec-desc">셔플된 동일 100건 입력(`doc_001`~`doc_100`)의 포맷·크기·스레드 배정·소요 시간·GT 재현율·일치 여부. 파일명·폴더 경로·문서 유형은 표시하지 않습니다.</p>
+    <div class="controls">
+      <button class="filter-btn active" data-filter="all">전체 (100)</button>
+      <button class="filter-btn" data-filter="pdf">PDF</button>
+      <button class="filter-btn" data-filter="hwp">HWP</button>
+      <button class="filter-btn" data-filter="hwpx">HWPX</button>
+      <button class="filter-btn" data-filter="docx">DOCX</button>
+      <button class="filter-btn" data-filter="pptx">PPTX</button>
+      <button class="filter-btn" data-filter="xlsx">XLSX/XLS</button>
+      <button class="filter-btn" data-filter="image">이미지</button>
+      <button class="filter-btn" data-filter="diff">차이 발생만</button>
+      <input id="docSearch" class="search-box" type="search" placeholder="문서 ID·확장자 검색...">
+    </div>
+    <div class="table-wrap">
+      <table id="docTable">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>확장자</th>
+            <th class="num">크기(KB)</th>
+            <th class="num">스레드<br>(kordoc / ocr-speed)</th>
+            <th class="num">kordoc<br>(ms)</th>
+            <th class="num">ocr-speed<br>(ms)</th>
+            <th class="num">kordoc<br>재현율</th>
+            <th class="num">ocr-speed<br>재현율</th>
+            <th>일치 여부</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-bucket='pdf' data-diff='0'><td><code>doc_001</code></td><td>.pdf</td><td class='num'>154.4</td><td class='num'>T3 / T1</td><td class='num'>207.8</td><td class='num'>129.0</td><td class='num'>97.44%</td><td class='num'>97.44%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_002</code></td><td>.docx</td><td class='num'>87.4</td><td class='num'>T1 / T2</td><td class='num'>32.4</td><td class='num'>32.4</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_003</code></td><td>.pdf</td><td class='num'>191.2</td><td class='num'>T2 / T0</td><td class='num'>207.8</td><td class='num'>129.0</td><td class='num'>99.08%</td><td class='num'>99.08%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_004</code></td><td>.hwp</td><td class='num'>564.0</td><td class='num'>T0 / T4</td><td class='num'>11.8</td><td class='num'>11.2</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_005</code></td><td>.pptx</td><td class='num'>85.8</td><td class='num'>T4 / T3</td><td class='num'>61.5</td><td class='num'>60.4</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_006</code></td><td>.docx</td><td class='num'>79.1</td><td class='num'>T0 / T4</td><td class='num'>29.8</td><td class='num'>30.8</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='image' data-diff='0'><td><code>doc_007</code></td><td>.tif</td><td class='num'>159.0</td><td class='num'>T1 / T2</td><td class='num'>1,017.5</td><td class='num'>622.1</td><td class='num'>N/A</td><td class='num'>N/A</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_008</code></td><td>.pdf</td><td class='num'>190.9</td><td class='num'>T0 / T4</td><td class='num'>180.1</td><td class='num'>100.8</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='image' data-diff='0'><td><code>doc_009</code></td><td>.tif</td><td class='num'>418.9</td><td class='num'>T4 / T3</td><td class='num'>2,211.6</td><td class='num'>1,084.6</td><td class='num'>N/A</td><td class='num'>N/A</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_010</code></td><td>.pdf</td><td class='num'>988.2</td><td class='num'>T3 / T1</td><td class='num'>11,524.3</td><td class='num'>5,647.1</td><td class='num'>95.29%</td><td class='num'>95.29%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='image' data-diff='0'><td><code>doc_011</code></td><td>.tif</td><td class='num'>186.9</td><td class='num'>T2 / T0</td><td class='num'>1,346.6</td><td class='num'>750.8</td><td class='num'>N/A</td><td class='num'>N/A</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_012</code></td><td>.pdf</td><td class='num'>192.0</td><td class='num'>T0 / T4</td><td class='num'>28.6</td><td class='num'>31.3</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_013</code></td><td>.docx</td><td class='num'>131.0</td><td class='num'>T0 / T4</td><td class='num'>16.9</td><td class='num'>17.1</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_014</code></td><td>.hwpx</td><td class='num'>32.1</td><td class='num'>T0 / T4</td><td class='num'>11.3</td><td class='num'>12.1</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_015</code></td><td>.hwp</td><td class='num'>3,654.5</td><td class='num'>T0 / T4</td><td class='num'>193.1</td><td class='num'>198.0</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_016</code></td><td>.pdf</td><td class='num'>154.5</td><td class='num'>T0 / T4</td><td class='num'>21.9</td><td class='num'>25.5</td><td class='num'>97.44%</td><td class='num'>97.44%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_017</code></td><td>.pdf</td><td class='num'>190.8</td><td class='num'>T0 / T4</td><td class='num'>18.9</td><td class='num'>25.7</td><td class='num'>98.34%</td><td class='num'>98.34%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_018</code></td><td>.hwpx</td><td class='num'>2,578.5</td><td class='num'>T0 / T4</td><td class='num'>421.2</td><td class='num'>425.4</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_019</code></td><td>.pdf</td><td class='num'>193.5</td><td class='num'>T0 / T2</td><td class='num'>18.4</td><td class='num'>82.8</td><td class='num'>98.36%</td><td class='num'>98.36%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_020</code></td><td>.pdf</td><td class='num'>152.0</td><td class='num'>T0 / T2</td><td class='num'>14.2</td><td class='num'>31.2</td><td class='num'>98.28%</td><td class='num'>98.28%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_021</code></td><td>.hwp</td><td class='num'>9,370.0</td><td class='num'>T0 / T2</td><td class='num'>473.5</td><td class='num'>540.9</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_022</code></td><td>.hwpx</td><td class='num'>1,313.2</td><td class='num'>T1 / T0</td><td class='num'>185.7</td><td class='num'>192.1</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_023</code></td><td>.pdf</td><td class='num'>192.0</td><td class='num'>T1 / T4</td><td class='num'>133.7</td><td class='num'>20.2</td><td class='num'>98.34%</td><td class='num'>98.34%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='xls' data-diff='0'><td><code>doc_024</code></td><td>.xls</td><td class='num'>88.0</td><td class='num'>T1 / T4</td><td class='num'>29.6</td><td class='num'>25.3</td><td class='num'>98.72%</td><td class='num'>98.72%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_025</code></td><td>.hwp</td><td class='num'>1,005.0</td><td class='num'>T1 / T4</td><td class='num'>72.8</td><td class='num'>54.2</td><td class='num'>98.66%</td><td class='num'>98.66%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_026</code></td><td>.pdf</td><td class='num'>192.6</td><td class='num'>T0 / T4</td><td class='num'>23.9</td><td class='num'>21.4</td><td class='num'>98.34%</td><td class='num'>98.34%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='xlsx' data-diff='0'><td><code>doc_027</code></td><td>.xlsx</td><td class='num'>5.1</td><td class='num'>T0 / T4</td><td class='num'>9.6</td><td class='num'>3.6</td><td class='num'>95.83%</td><td class='num'>95.83%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_028</code></td><td>.hwpx</td><td class='num'>300.0</td><td class='num'>T1 / T4</td><td class='num'>7.5</td><td class='num'>3.8</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_029</code></td><td>.hwpx</td><td class='num'>8.9</td><td class='num'>T0 / T4</td><td class='num'>5.6</td><td class='num'>6.5</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_030</code></td><td>.hwp</td><td class='num'>1,272.0</td><td class='num'>T1 / T4</td><td class='num'>84.7</td><td class='num'>83.3</td><td class='num'>98.25%</td><td class='num'>98.25%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_031</code></td><td>.docx</td><td class='num'>529.7</td><td class='num'>T0 / T0</td><td class='num'>25.2</td><td class='num'>19.2</td><td class='num'>99.81%</td><td class='num'>99.81%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_032</code></td><td>.hwp</td><td class='num'>1,382.5</td><td class='num'>T0 / T0</td><td class='num'>100.9</td><td class='num'>105.2</td><td class='num'>98.25%</td><td class='num'>98.25%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_033</code></td><td>.pptx</td><td class='num'>1,779.2</td><td class='num'>T2 / T4</td><td class='num'>34.3</td><td class='num'>22.3</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_034</code></td><td>.docx</td><td class='num'>22.4</td><td class='num'>T1 / T4</td><td class='num'>28.2</td><td class='num'>17.2</td><td class='num'>67.16%</td><td class='num'>67.16%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_035</code></td><td>.pptx</td><td class='num'>4,110.9</td><td class='num'>T2 / T4</td><td class='num'>34.2</td><td class='num'>24.6</td><td class='num'>94.84%</td><td class='num'>94.84%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_036</code></td><td>.docx</td><td class='num'>19.7</td><td class='num'>T1 / T3</td><td class='num'>13.3</td><td class='num'>24.4</td><td class='num'>67.92%</td><td class='num'>67.92%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_037</code></td><td>.hwp</td><td class='num'>766.5</td><td class='num'>T1 / T4</td><td class='num'>18.4</td><td class='num'>13.8</td><td class='num'>98.61%</td><td class='num'>98.61%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_038</code></td><td>.hwp</td><td class='num'>934.5</td><td class='num'>T0 / T3</td><td class='num'>71.5</td><td class='num'>72.3</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_039</code></td><td>.pdf</td><td class='num'>192.9</td><td class='num'>T2 / T4</td><td class='num'>35.4</td><td class='num'>22.2</td><td class='num'>98.36%</td><td class='num'>98.36%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_040</code></td><td>.hwp</td><td class='num'>6,018.5</td><td class='num'>T1 / T0</td><td class='num'>30.5</td><td class='num'>34.3</td><td class='num'>98.82%</td><td class='num'>98.82%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_041</code></td><td>.hwp</td><td class='num'>743.0</td><td class='num'>T2 / T4</td><td class='num'>17.5</td><td class='num'>5.5</td><td class='num'>98.59%</td><td class='num'>98.59%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_042</code></td><td>.pdf</td><td class='num'>192.9</td><td class='num'>T1 / T4</td><td class='num'>25.9</td><td class='num'>18.5</td><td class='num'>98.36%</td><td class='num'>98.36%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_043</code></td><td>.docx</td><td class='num'>58.7</td><td class='num'>T2 / T4</td><td class='num'>13.9</td><td class='num'>5.9</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_044</code></td><td>.pdf</td><td class='num'>191.1</td><td class='num'>T0 / T0</td><td class='num'>18.9</td><td class='num'>29.4</td><td class='num'>98.35%</td><td class='num'>98.35%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_045</code></td><td>.hwp</td><td class='num'>1,343.5</td><td class='num'>T1 / T4</td><td class='num'>154.8</td><td class='num'>110.5</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_046</code></td><td>.hwpx</td><td class='num'>48.8</td><td class='num'>T2 / T3</td><td class='num'>14.5</td><td class='num'>11.7</td><td class='num'>97.56%</td><td class='num'>97.56%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_047</code></td><td>.hwp</td><td class='num'>1,430.5</td><td class='num'>T0 / T3</td><td class='num'>112.0</td><td class='num'>83.7</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_048</code></td><td>.pdf</td><td class='num'>2,075.8</td><td class='num'>T2 / T0</td><td class='num'>21,765.8</td><td class='num'>7,340.0</td><td class='num'>95.36%</td><td class='num'>95.36%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_049</code></td><td>.docx</td><td class='num'>175.8</td><td class='num'>T0 / T2</td><td class='num'>30.3</td><td class='num'>32.2</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_050</code></td><td>.hwp</td><td class='num'>1,400.5</td><td class='num'>T1 / T3</td><td class='num'>8.9</td><td class='num'>16.3</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_051</code></td><td>.hwp</td><td class='num'>4,272.0</td><td class='num'>T0 / T2</td><td class='num'>248.8</td><td class='num'>219.1</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_052</code></td><td>.pdf</td><td class='num'>190.9</td><td class='num'>T1 / T4</td><td class='num'>35.9</td><td class='num'>22.8</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_053</code></td><td>.pdf</td><td class='num'>192.4</td><td class='num'>T1 / T3</td><td class='num'>25.2</td><td class='num'>68.1</td><td class='num'>98.34%</td><td class='num'>98.34%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_054</code></td><td>.hwpx</td><td class='num'>721.3</td><td class='num'>T1 / T4</td><td class='num'>23.6</td><td class='num'>8.8</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_055</code></td><td>.hwp</td><td class='num'>732.0</td><td class='num'>T1 / T4</td><td class='num'>4.4</td><td class='num'>4.2</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_056</code></td><td>.pptx</td><td class='num'>4,110.9</td><td class='num'>T1 / T4</td><td class='num'>38.5</td><td class='num'>65.8</td><td class='num'>94.87%</td><td class='num'>94.87%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_057</code></td><td>.pdf</td><td class='num'>183.7</td><td class='num'>T1 / T3</td><td class='num'>19.3</td><td class='num'>28.8</td><td class='num'>98.34%</td><td class='num'>98.34%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_058</code></td><td>.docx</td><td class='num'>12.6</td><td class='num'>T1 / T4</td><td class='num'>4.0</td><td class='num'>10.4</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_059</code></td><td>.pdf</td><td class='num'>1,036.0</td><td class='num'>T1 / T3</td><td class='num'>9,457.8</td><td class='num'>4,745.7</td><td class='num'>94.39%</td><td class='num'>94.39%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_060</code></td><td>.pdf</td><td class='num'>190.9</td><td class='num'>T0 / T4</td><td class='num'>24.7</td><td class='num'>21.2</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_061</code></td><td>.pptx</td><td class='num'>35.2</td><td class='num'>T0 / T4</td><td class='num'>19.9</td><td class='num'>3.1</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='xlsx' data-diff='0'><td><code>doc_062</code></td><td>.xlsx</td><td class='num'>49.9</td><td class='num'>T0 / T4</td><td class='num'>4.5</td><td class='num'>3.9</td><td class='num'>97.06%</td><td class='num'>97.06%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_063</code></td><td>.pdf</td><td class='num'>1,185.2</td><td class='num'>T0 / T4</td><td class='num'>13,760.0</td><td class='num'>5,787.9</td><td class='num'>94.90%</td><td class='num'>94.90%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_064</code></td><td>.hwpx</td><td class='num'>9.1</td><td class='num'>T4 / T2</td><td class='num'>20.8</td><td class='num'>15.5</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_065</code></td><td>.hwp</td><td class='num'>2,952.5</td><td class='num'>T4 / T2</td><td class='num'>24.0</td><td class='num'>15.9</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_066</code></td><td>.hwp</td><td class='num'>1,358.5</td><td class='num'>T4 / T2</td><td class='num'>103.2</td><td class='num'>111.3</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_067</code></td><td>.hwp</td><td class='num'>180.5</td><td class='num'>T4 / T2</td><td class='num'>38.4</td><td class='num'>28.4</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_068</code></td><td>.docx</td><td class='num'>61.1</td><td class='num'>T4 / T2</td><td class='num'>34.0</td><td class='num'>12.2</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_069</code></td><td>.pdf</td><td class='num'>151.9</td><td class='num'>T4 / T2</td><td class='num'>169.0</td><td class='num'>51.2</td><td class='num'>99.09%</td><td class='num'>99.09%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_070</code></td><td>.hwp</td><td class='num'>2,273.0</td><td class='num'>T4 / T2</td><td class='num'>114.1</td><td class='num'>115.0</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_071</code></td><td>.docx</td><td class='num'>21.6</td><td class='num'>T4 / T2</td><td class='num'>29.7</td><td class='num'>35.4</td><td class='num'>63.51%</td><td class='num'>63.51%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_072</code></td><td>.pptx</td><td class='num'>679.6</td><td class='num'>T4 / T2</td><td class='num'>43.7</td><td class='num'>43.0</td><td class='num'>90.81%</td><td class='num'>90.81%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_073</code></td><td>.pdf</td><td class='num'>190.1</td><td class='num'>T4 / T2</td><td class='num'>46.7</td><td class='num'>24.1</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_074</code></td><td>.hwpx</td><td class='num'>45.2</td><td class='num'>T4 / T2</td><td class='num'>19.0</td><td class='num'>23.9</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_075</code></td><td>.pdf</td><td class='num'>154.6</td><td class='num'>T4 / T2</td><td class='num'>36.4</td><td class='num'>26.8</td><td class='num'>97.86%</td><td class='num'>97.86%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_076</code></td><td>.pdf</td><td class='num'>579.9</td><td class='num'>T4 / T2</td><td class='num'>3,258.4</td><td class='num'>1,633.7</td><td class='num'>96.14%</td><td class='num'>96.14%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_077</code></td><td>.hwpx</td><td class='num'>1,587.2</td><td class='num'>T4 / T2</td><td class='num'>242.8</td><td class='num'>258.0</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='xlsx' data-diff='0'><td><code>doc_078</code></td><td>.xlsx</td><td class='num'>13.4</td><td class='num'>T4 / T2</td><td class='num'>6.1</td><td class='num'>7.7</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='xls' data-diff='0'><td><code>doc_079</code></td><td>.xls</td><td class='num'>69.0</td><td class='num'>T4 / T2</td><td class='num'>22.7</td><td class='num'>25.2</td><td class='num'>99.50%</td><td class='num'>99.50%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_080</code></td><td>.pdf</td><td class='num'>192.0</td><td class='num'>T4 / T2</td><td class='num'>27.5</td><td class='num'>23.0</td><td class='num'>98.34%</td><td class='num'>98.34%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='docx' data-diff='0'><td><code>doc_081</code></td><td>.docx</td><td class='num'>441.4</td><td class='num'>T4 / T2</td><td class='num'>31.2</td><td class='num'>22.6</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_082</code></td><td>.hwpx</td><td class='num'>42.3</td><td class='num'>T4 / T2</td><td class='num'>9.7</td><td class='num'>4.3</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_083</code></td><td>.pdf</td><td class='num'>190.0</td><td class='num'>T4 / T2</td><td class='num'>24.7</td><td class='num'>20.6</td><td class='num'>98.43%</td><td class='num'>98.43%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_084</code></td><td>.pptx</td><td class='num'>1,776.9</td><td class='num'>T4 / T2</td><td class='num'>29.6</td><td class='num'>22.5</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_085</code></td><td>.hwp</td><td class='num'>5,240.5</td><td class='num'>T4 / T2</td><td class='num'>277.4</td><td class='num'>300.6</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_086</code></td><td>.hwpx</td><td class='num'>702.9</td><td class='num'>T4 / T2</td><td class='num'>5.7</td><td class='num'>8.8</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_087</code></td><td>.hwpx</td><td class='num'>636.4</td><td class='num'>T4 / T2</td><td class='num'>12.3</td><td class='num'>10.5</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_088</code></td><td>.hwp</td><td class='num'>793.5</td><td class='num'>T4 / T2</td><td class='num'>13.5</td><td class='num'>12.4</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_089</code></td><td>.pdf</td><td class='num'>191.5</td><td class='num'>T4 / T2</td><td class='num'>20.7</td><td class='num'>26.6</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='xlsx' data-diff='0'><td><code>doc_090</code></td><td>.xlsx</td><td class='num'>42.7</td><td class='num'>T4 / T2</td><td class='num'>4.2</td><td class='num'>7.3</td><td class='num'>95.95%</td><td class='num'>95.95%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_091</code></td><td>.pdf</td><td class='num'>1,241.1</td><td class='num'>T4 / T2</td><td class='num'>3,021.5</td><td class='num'>1,153.3</td><td class='num'>96.86%</td><td class='num'>96.86%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_092</code></td><td>.hwp</td><td class='num'>110.5</td><td class='num'>T4 / T2</td><td class='num'>9.0</td><td class='num'>10.3</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='image' data-diff='0'><td><code>doc_093</code></td><td>.tif</td><td class='num'>959.9</td><td class='num'>T4 / T2</td><td class='num'>2,065.5</td><td class='num'>755.8</td><td class='num'>N/A</td><td class='num'>N/A</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_094</code></td><td>.hwp</td><td class='num'>995.0</td><td class='num'>T1 / T1</td><td class='num'>47.7</td><td class='num'>74.7</td><td class='num'>99.00%</td><td class='num'>99.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pptx' data-diff='0'><td><code>doc_095</code></td><td>.pptx</td><td class='num'>116.5</td><td class='num'>T1 / T1</td><td class='num'>25.3</td><td class='num'>34.1</td><td class='num'>99.14%</td><td class='num'>99.14%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_096</code></td><td>.hwp</td><td class='num'>1,062.0</td><td class='num'>T1 / T1</td><td class='num'>7.0</td><td class='num'>3.6</td><td class='num'>N/A</td><td class='num'>N/A</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwp' data-diff='0'><td><code>doc_097</code></td><td>.hwp</td><td class='num'>820.0</td><td class='num'>T1 / T1</td><td class='num'>10.8</td><td class='num'>16.1</td><td class='num'>97.35%</td><td class='num'>97.35%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_098</code></td><td>.hwpx</td><td class='num'>145.7</td><td class='num'>T1 / T1</td><td class='num'>4.0</td><td class='num'>22.9</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='hwpx' data-diff='0'><td><code>doc_099</code></td><td>.hwpx</td><td class='num'>506.1</td><td class='num'>T1 / T1</td><td class='num'>8.2</td><td class='num'>7.7</td><td class='num'>100.00%</td><td class='num'>100.00%</td><td><span class='badge badge-eq'>완전일치</span></td></tr><tr data-bucket='pdf' data-diff='0'><td><code>doc_100</code></td><td>.pdf</td><td class='num'>154.6</td><td class='num'>T1 / T1</td><td class='num'>18.6</td><td class='num'>29.4</td><td class='num'>97.86%</td><td class='num'>97.86%</td><td><span class='badge badge-eq'>완전일치</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+(function() {
+  const btns = document.querySelectorAll('.filter-btn');
+  const search = document.getElementById('docSearch');
+  const rows = Array.from(document.querySelectorAll('#docTable tbody tr'));
+  let activeFilter = 'all';
+
+  function applyFilter() {
+    const q = (search.value || '').trim().toLowerCase();
+    for (const tr of rows) {
+      const b = tr.dataset.bucket;
+      const isDiff = tr.dataset.diff === '1';
+      let ok = true;
+      if (activeFilter === 'diff') ok = isDiff;
+      else if (activeFilter === 'xlsx') ok = (b === 'xlsx' || b === 'xls');
+      else if (activeFilter !== 'all') ok = (b === activeFilter);
+      if (ok && q) ok = tr.textContent.toLowerCase().includes(q);
+      tr.style.display = ok ? '' : 'none';
+    }
+  }
+
+  btns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeFilter = btn.dataset.filter;
+      applyFilter();
+    });
+  });
+  search.addEventListener('input', applyFilter);
+})();
+</script>
+</body>
+</html>
